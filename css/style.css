@@ -96,6 +96,10 @@ body[data-screen="pick"] #farmCanvas.is-dragging {
 body[data-screen="pick"] #farmCanvas.is-hovering {
   cursor: pointer;
 }
+/* 抓著小矮人時 */
+body[data-screen="pick"] #farmCanvas.is-hovering.is-dragging {
+  cursor: grabbing;
+}
 
 /* ===== 畫面容器 ===== */
 .screen {
@@ -579,9 +583,12 @@ body[data-screen="chop"] #farmCanvas {
   top: 36vh;
   width: min(26vw, 330px);
   padding: clamp(12px, 1.6vw, 24px);
-  border: 3px solid #eef6b5;
+  border: 3px solid rgba(238, 246, 181, 0.7);
   border-radius: 22px;
-  background: #f4f5df;
+  /* 半透明背景：最後一個數字越小越透明（0 ~ 1） */
+  background: rgba(244, 245, 223, 0.55);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
   color: #46492d;
   font-size: clamp(11px, 1.3vw, 18px);
   line-height: 1.7;
@@ -779,10 +786,13 @@ body[data-screen="result"] #farmCanvas {
   }
 }
 .result-eyebrow {
-  font-weight: 700;
-  letter-spacing: 0.16em;
+  /* 與 Chop Complete! 標題相同字體 */
+  font-family: "Dokdo", cursive;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  line-height: 1;
   color: #798b25;
-  font-size: clamp(40px, 2vw, 50px);
+  font-size: clamp(44px, 3.4vw, 64px);
 }
 .result-total {
   display: flex;
@@ -826,6 +836,24 @@ body[data-screen="result"] #farmCanvas {
   text-align: center;
   white-space: nowrap;
   margin-bottom: 18px;
+}
+/* 分數評語（Next Page 上方） */
+.result-comment {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 26px;
+  /* 淺色底：比 Next Page 淡一階，寬度、圓角和按鈕一致 */
+  padding: 12px 16px;
+  border: 3px solid var(--lime-light);
+  border-radius: 26px;
+  background: #eef5c4;
+  font-size: clamp(16px, 1.3vw, 20px);
+  font-weight: 400;
+  line-height: 1.5;
+  color: #5e6b1f;
+  text-align: center;
+  /* 評語字距：數字越大字越開，0 = 預設 */
+  letter-spacing: 0.12em;
 }
 .result-score-panel .btn {
   display: block;
@@ -902,7 +930,7 @@ body[data-screen="chop"] #chopCanvas {
 /* 結算頁按鈕位置：與共用 hover / active transform 分開 */
 #btnResultReplay {
   position: relative;
-  top: 80px;
+  top: 30px; /* 原本 80px，騰出空間給評語 */
 }
 
 /* ===== 蔬果科普：共用原計分板的位置、外框尺寸及背景 ===== */
@@ -926,10 +954,13 @@ body[data-screen="chop"] #chopCanvas {
   overflow: auto;
 }
 .facts-title {
+  /* 與 Chop Complete! 標題相同字體 */
+  font-family: "Dokdo", cursive;
   color: #798b25;
-  font-size: clamp(23px, 2.1vw, 34px);
-  letter-spacing: 0.13em;
-  font-weight: 800;
+  font-size: clamp(34px, 3vw, 52px);
+  letter-spacing: 0.06em;
+  line-height: 1;
+  font-weight: 400;
   white-space: nowrap;
 }
 .facts-page {
@@ -977,6 +1008,8 @@ body[data-screen="chop"] #chopCanvas {
   font-size: 15px;
   line-height: 1.65;
   overflow-wrap: anywhere;
+  /* 單字不成行由 fruitFacts.js 處理（句尾兩字綁在一起），
+     不用 text-wrap: pretty，否則 Safari 會把每行平均分配、句子到一半就換行 */
 }
 .facts-info hr {
   border: 0;
@@ -1027,6 +1060,9 @@ body[data-screen="chop"] #chopCanvas {
   align-items: center;
   justify-content: center;
   gap: 18px;
+  /* 整組 logo + 按鈕往上移：數字越大越往上 */
+  padding-bottom: 14vh;
+  box-sizing: border-box;
   pointer-events: none;
 }
 .replay-center::before {
@@ -1037,6 +1073,15 @@ body[data-screen="chop"] #chopCanvas {
   background: rgba(20, 27, 10, 0.48);
   animation: replay-backdrop 0.7s ease both;
 }
+/* 最後畫面的 logo：先跳出來，按鈕再依序出現 */
+.replay-logo {
+  position: relative;
+  z-index: 1;
+  width: min(80vw, 420px);
+  margin-bottom: 6px;
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.25));
+  animation: replay-pop 0.7s both;
+}
 .replay-center .btn {
   position: relative;
   z-index: 1;
@@ -1045,6 +1090,13 @@ body[data-screen="chop"] #chopCanvas {
   font-size: clamp(32px, 2.8vw, 48px);
   letter-spacing: 0.08em;
   animation: replay-pop 0.7s both;
+}
+/* logo 先出現，兩顆按鈕接著跳出 */
+.replay-center .replay-logo ~ .btn {
+  animation-delay: 0.15s;
+}
+.replay-center .replay-logo ~ .btn ~ .btn {
+  animation-delay: 0.27s;
 }
 @keyframes replay-backdrop {
   from {
@@ -1107,6 +1159,7 @@ body[data-screen="chop"] #chopCanvas {
 }
 @media (prefers-reduced-motion: reduce) {
   .replay-center .btn,
+  .replay-logo,
   .fruit-facts-panel.facts-leaving {
     animation: none;
   }

@@ -6,6 +6,99 @@ import { FarmScene } from "./farmScene.js";
 import { ChopGame } from "./chopGame.js";
 import { createFruitFacts } from "./fruitFacts.js";
 
+// ---------- 背景音樂 ----------
+// 瀏覽器不允許網頁一打開就自動出聲，所以在使用者第一次點擊或按鍵時才開始播放
+const BG_MUSIC_URL = "audio/bgmusic.mp3";
+const BG_MUSIC_VOLUME = 0.2; // 0 ~ 1，數字越小越小聲
+
+const bgMusic = new Audio(BG_MUSIC_URL);
+bgMusic.loop = true;
+bgMusic.preload = "auto";
+bgMusic.volume = 0;
+
+function fadeInBgMusic() {
+  const start = performance.now();
+  const duration = 1500; // 1.5 秒淡入
+  const step = (now) => {
+    const t = Math.min((now - start) / duration, 1);
+    bgMusic.volume = BG_MUSIC_VOLUME * t;
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function startBgMusic() {
+  bgMusic
+    .play()
+    .then(() => {
+      ["pointerdown", "keydown"].forEach((type) =>
+        window.removeEventListener(type, startBgMusic, true),
+      );
+      fadeInBgMusic();
+    })
+    .catch(() => {}); // 還不允許播放時，等下一次互動再試
+}
+["pointerdown", "keydown"].forEach((type) =>
+  window.addEventListener(type, startBgMusic, true),
+);
+
+// 切到其他分頁時暫停，回來再繼續
+document.addEventListener("visibilitychange", () => {
+  if (bgMusic.currentTime === 0 && bgMusic.paused) return; // 還沒開始過
+  if (document.hidden) bgMusic.pause();
+  else bgMusic.play().catch(() => {});
+});
+
+// ---------- 按鈕音效 ----------
+// 所有按鈕按下時播放；Chop! 按鈕已經有落刀音效，所以排除
+const BUTTON_SOUND_URL = "audio/button.mp3";
+const BUTTON_SOUND_VOLUME = 1;
+const BUTTON_SOUND_EXCLUDE = ["btnStrike"];
+
+const buttonSound = (() => {
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  const context = AudioContextClass ? new AudioContextClass() : null;
+  let buffer = null;
+  if (context) {
+    fetch(BUTTON_SOUND_URL)
+      .then((response) => response.arrayBuffer())
+      .then((data) => context.decodeAudioData(data))
+      .then((decoded) => {
+        buffer = decoded;
+      })
+      .catch(() => {}); // file:// 開檔時改用 <audio>
+  }
+  const element = new Audio(BUTTON_SOUND_URL);
+  element.preload = "auto";
+
+  return () => {
+    if (context && buffer) {
+      if (context.state === "suspended") context.resume();
+      const source = context.createBufferSource();
+      const gain = context.createGain();
+      gain.gain.value = BUTTON_SOUND_VOLUME;
+      source.buffer = buffer;
+      source.connect(gain).connect(context.destination);
+      source.start();
+      return;
+    }
+    const sound = element.cloneNode();
+    sound.volume = BUTTON_SOUND_VOLUME;
+    sound.play().catch(() => {});
+  };
+})();
+
+// 用事件代理：之後新增的按鈕也會自動有音效（disabled 的按鈕不會觸發 click）
+document.addEventListener(
+  "click",
+  (event) => {
+    const button = event.target.closest("button");
+    if (!button || BUTTON_SOUND_EXCLUDE.includes(button.id)) return;
+    buttonSound();
+  },
+  true,
+);
+
 // 可以抽到的蔬果（名稱需與 chopGame.js 的 FRUIT_TYPES 相同，之後有新模型再加進來）
 const FRUIT_POOL = [
   { name: "蘋果", model: "img/newapple2.glb" },

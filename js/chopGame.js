@@ -6,6 +6,26 @@ import { createWatermelonFleshMaterial } from "./watermelonFlesh.js";
 const FRUIT_SCALE = 0.0715;
 const CUTS_PER_FRUIT = 2;
 const BOARD_Y = 0.018;
+// 切水果畫面的鏡頭微調
+// CHOP_VIEW_ZOOM：越小水果越大（1 = 原本大小）
+// CHOP_VIEW_SHIFT：越大水果在畫面上越往下（0 = 原本位置）
+const CHOP_VIEW_ZOOM = 0.85;
+const CHOP_VIEW_SHIFT = 0.04;
+// 落刀音效：CUT_SOUND_DELAY 是按下後多久播放（秒），配合刀子碰到水果的時間
+const CUT_SOUND_URL = "audio/cut.mp3";
+const CUT_SOUND_DELAY = 0.18;
+const CUT_SOUND_VOLUME = 1;
+
+// 結算評語：由上往下找第一個「分數 >= min」的評語
+const SCORE_COMMENTS = [
+  { min: 80, text: "評語：除了刀工厲害你還手眼協調！" },
+  { min: 60, text: "評語：快刀手！可以參加黑白大廚！" },
+  { min: 30, text: "評語：真的是菜菜撈撈了。。。" },
+  { min: 0, text: "評語：真的是菜菜撈撈了。。。" }, // 30 分以下先沿用同一句
+];
+
+// 結果畫面盤子的水平位置：越大盤子越往左（原本是 0.12）
+const RESULT_VIEW_SHIFT_X = 0.2;
 
 // ========================================
 // 各種蔬果的設定（名稱需與 main.js 的 FRUIT_POOL 相同）
@@ -441,6 +461,7 @@ export class ChopGame {
 
     this.active = false;
     this.session = 0;
+    this.loadCutSound();
 
     this.strikeButton.addEventListener("click", () => this.strike());
 
@@ -639,7 +660,8 @@ export class ChopGame {
           if (!o.isMesh) return;
 
           // 西瓜 GLB 內的果肉材質展示片只是放貼圖用，遊戲中不顯示
-          if (/FleshCap/i.test(o.name) || /Flesh/i.test(o.material?.name ?? "")) return;
+          if (/FleshCap/i.test(o.name) || /Flesh/i.test(o.material?.name ?? ""))
+            return;
 
           const g = o.geometry.clone();
 
@@ -648,7 +670,11 @@ export class ChopGame {
           // 記錄原始座標，供果肉材質判斷果核、種子位置（必須在縮放前記錄）
           g.setAttribute("origin", g.attributes.position.clone());
 
-          meshes.push({ geometry: g, material: o.material, stem: /Stem/i.test(o.name) });
+          meshes.push({
+            geometry: g,
+            material: o.material,
+            stem: /Stem/i.test(o.name),
+          });
         });
 
         // 依設定的大小倍率縮放，並讓水平方向置中、底部貼齊 y = 0
@@ -660,7 +686,13 @@ export class ChopGame {
         const center = box.getCenter(new THREE.Vector3());
         const placement = new THREE.Matrix4()
           .makeScale(type.size, type.size, type.size)
-          .multiply(new THREE.Matrix4().makeTranslation(-center.x, -box.min.y, -center.z));
+          .multiply(
+            new THREE.Matrix4().makeTranslation(
+              -center.x,
+              -box.min.y,
+              -center.z,
+            ),
+          );
 
         // 蘋果維持原本的位置，只有其他蔬果才重新擺放
         for (const m of meshes) {
@@ -671,7 +703,10 @@ export class ChopGame {
         this.fruitData[name] = {
           meshes,
           flesh: type.createFlesh(),
-          stemCap: new THREE.MeshStandardMaterial({ color: type.stemCapColor, roughness: 0.8 }),
+          stemCap: new THREE.MeshStandardMaterial({
+            color: type.stemCapColor,
+            roughness: 0.8,
+          }),
         };
       });
 
@@ -740,8 +775,9 @@ export class ChopGame {
               THREE.MathUtils.radToDeg(2 * Math.atan(0.39 / (0.96 * aspect))),
             )
           : 42;
-      this.camera.position.set(aspect < 1 ? 0 : 0.12, 0.78, 0.57);
-      this.camera.lookAt(aspect < 1 ? 0 : 0.12, 0.08, 0);
+      const shiftX = aspect < 1 ? 0 : RESULT_VIEW_SHIFT_X;
+      this.camera.position.set(shiftX, 0.78, 0.57);
+      this.camera.lookAt(shiftX, 0.08, 0);
     } else {
       // 背景為 16:9 cover；寬螢幕裁切上下時，同步調整 3D 視野。
       const coverScale = Math.max(1, w / h / (16 / 9));
@@ -749,8 +785,12 @@ export class ChopGame {
         2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(46 / 2)) / coverScale),
       );
       // 配合背景圖較高的俯視角度，砧板中心對準水果落點。
-      this.camera.position.set(0, 0.58, 0.33);
-      this.camera.lookAt(0, BOARD_Y, 0);
+      const viewTarget = new THREE.Vector3(0, BOARD_Y, -CHOP_VIEW_SHIFT);
+      this.camera.position
+        .set(0, 0.58 - BOARD_Y, 0.33)
+        .multiplyScalar(CHOP_VIEW_ZOOM)
+        .add(viewTarget);
+      this.camera.lookAt(viewTarget);
     }
 
     this.camera.updateProjectionMatrix();
@@ -1078,6 +1118,46 @@ export class ChopGame {
     }
   }
 
+  // 預先載入落刀音效（Web Audio 延遲低，連續落刀也能重疊播放）
+  loadCutSound() {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (AudioContextClass) {
+      this.audioContext = new AudioContextClass();
+      fetch(CUT_SOUND_URL)
+        .then((response) => response.arrayBuffer())
+        .then((data) => this.audioContext.decodeAudioData(data))
+        .then((buffer) => {
+          this.cutSoundBuffer = buffer;
+        })
+        .catch(() => {
+          // 用 file:// 直接開檔時 fetch 會失敗，改用 <audio>
+          this.cutSoundBuffer = null;
+        });
+    }
+    this.cutSoundElement = new Audio(CUT_SOUND_URL);
+    this.cutSoundElement.preload = "auto";
+  }
+
+  // 播放落刀音效（必須在使用者按下時呼叫，手機才允許出聲）
+  playCutSound() {
+    const context = this.audioContext;
+    if (context && this.cutSoundBuffer) {
+      if (context.state === "suspended") context.resume();
+      const source = context.createBufferSource();
+      const gain = context.createGain();
+      gain.gain.value = CUT_SOUND_VOLUME;
+      source.buffer = this.cutSoundBuffer;
+      source.connect(gain).connect(context.destination);
+      source.start(context.currentTime + CUT_SOUND_DELAY);
+      return;
+    }
+    const sound = this.cutSoundElement.cloneNode();
+    sound.volume = CUT_SOUND_VOLUME;
+    setTimeout(() => {
+      sound.play().catch(() => {});
+    }, CUT_SOUND_DELAY * 1000);
+  }
+
   strike() {
     if (!this.active) return;
 
@@ -1174,6 +1254,7 @@ export class ChopGame {
 
     this.state = "strike";
     this.stateAt = now;
+    this.playCutSound();
 
     this.strikeButton.disabled = true;
     // 三種判定暫時共用 Perfect 圖，日後只需替換對應路徑。
@@ -1211,7 +1292,9 @@ export class ChopGame {
       const parts = sliceMesh(
         mesh,
         x,
-        mesh.userData.stem ? this.currentFruit.stemCap : this.currentFruit.flesh,
+        mesh.userData.stem
+          ? this.currentFruit.stemCap
+          : this.currentFruit.flesh,
       );
 
       parts.forEach((part, i) => {
@@ -1450,6 +1533,12 @@ export class ChopGame {
       FRUIT_SCALE,
       safeRadius / Math.max(0.001, largestRadius),
     );
+    // 掉落順序另外打散，避免沿著盤子一圈一圈依序掉下來
+    const dropOrder = pieces.map((_, i) => i);
+    for (let i = dropOrder.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [dropOrder[i], dropOrder[j]] = [dropOrder[j], dropOrder[i]];
+    }
     this.resultBodies = pieces.map((piece, index) => {
       const slot = slots[index];
       piece.scale.setScalar(scale);
@@ -1475,7 +1564,7 @@ export class ChopGame {
       return {
         piece,
         floor,
-        delay: 220 + index * 155,
+        delay: 220 + dropOrder[index] * 155 + Math.random() * 80,
         velocity: 0,
         settled: false,
       };
@@ -1510,6 +1599,10 @@ export class ChopGame {
       const finalScore = max > 0 ? Math.round((this.points / max) * 100) : 0;
       document.getElementById("resultPoints").textContent = finalScore;
       document.getElementById("resultMax").textContent = "/ 100";
+      const comment = SCORE_COMMENTS.find((c) => finalScore >= c.min);
+      document.getElementById("resultComment").textContent = comment
+        ? comment.text
+        : "";
       for (const grade of ["perfect", "good", "miss"]) {
         document.getElementById(`result-${grade}`).textContent =
           this.gradeCounts[grade];
@@ -1522,14 +1615,14 @@ export class ChopGame {
   }
 
   getPosition(now) {
-    // 三個關卡的打擊棒速度（毫秒）
+    // 三個關卡的打擊棒速度：指針從一端掃到另一端要幾毫秒（數字越小越快）
     const levelSpeeds = [
-      2000, // 第一關：慢速
-      1200, // 第二關：中速
-      800, // 第三關：快速
+      1400, // 第一關：慢速（原本 2000）
+      900, // 第二關：中速（原本 1200）
+      600, // 第三關：快速（原本 800）
     ];
 
-    const duration = levelSpeeds[this.fruitIndex] ?? 800;
+    const duration = levelSpeeds[this.fruitIndex] ?? 600;
 
     const cycle = ((now - this.stateAt) / duration) % 2;
 
