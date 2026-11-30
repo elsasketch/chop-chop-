@@ -924,7 +924,7 @@ body[data-screen="result"] #farmCanvas {
 
 /* 切水果背景：原始圖片不受 Three.js 燈光及曝光影響。 */
 body[data-screen="chop"] #chopCanvas {
-  background: #e8e2cf url("../img/chopboard.png") center center / cover
+  background: #e8e2cf url("../img/chopboard.webp") center center / cover
     no-repeat;
 }
 /* 結算頁按鈕位置：與共用 hover / active transform 分開 */

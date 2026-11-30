@@ -3,8 +3,8 @@ const FRUIT_FACTS = {
   蘋果: {
     english: "APPLE",
     image: "apple",
-    nutrition: "蘋果裡面含有膳食纖維、果膠及維生素 C，吃蘋果有美白效果喔！",
-    trivia: "蘋果中有百分之二十五的空氣，這就是為什麼它們能夠浮在水上的原因。",
+    nutrition: "含有膳食纖維、果膠及維生素 C，吃蘋果有美白效果喔！",
+    trivia: "蘋果中有25％的空氣，這就是它們能夠浮在水上的原因。",
   },
   奇異果: {
     english: "KIWI",
@@ -60,8 +60,7 @@ const FRUIT_FACTS = {
     english: "ONION",
     image: "onion",
     nutrition: "含有膳食纖維、維生素 C，以及槲皮素等植化素。",
-    trivia:
-      "切洋蔥會流淚，是因為切開時會釋放刺激眼睛的氣體，先冰過再切會好一點。",
+    trivia: "切洋蔥會流淚，是因為切開時會釋放刺激眼睛的氣體，先冰過再切會好一點。",
   },
   蘿蔔: {
     english: "DAIKON",
@@ -166,7 +165,10 @@ export function createFruitFacts(onReplay, onSeeMore) {
       get("factsNutrition"),
       facts?.nutrition ?? "營養資料尚未建立。",
     );
-    setTextNoOrphan(get("factsTrivia"), facts?.trivia ?? "科普內容尚未建立。");
+    setTextNoOrphan(
+      get("factsTrivia"),
+      facts?.trivia ?? "科普內容尚未建立。",
+    );
     [...get("factsDots").children].forEach((dot, i) => {
       dot.hidden = i >= fruits.length;
       dot.classList.toggle("is-current", i === index);

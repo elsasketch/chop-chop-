@@ -13,7 +13,7 @@ const BG_MUSIC_VOLUME = 0.2; // 0 ~ 1，數字越小越小聲
 
 const bgMusic = new Audio(BG_MUSIC_URL);
 bgMusic.loop = true;
-bgMusic.preload = "auto";
+bgMusic.preload = "none"; // 先不下載，避免跟農場模型搶網路；第一次點擊時才邊下載邊播
 bgMusic.volume = 0;
 
 function fadeInBgMusic() {
@@ -357,6 +357,12 @@ farmScene
   .then(() => {
     // 稍等一下讓進度條跑滿再進主畫面
     setTimeout(() => showScreen("home"), 400);
+    // 趁玩家在主畫面、抽選時，先在背景下載切水果要用的模型和砧板圖，
+    // 按下 Let's chop! 時就不用再等
+    setTimeout(() => {
+      chopGame.load().catch((error) => console.warn("切水果資源預先載入失敗", error));
+      new Image().src = "img/chopboard.webp";
+    }, 800);
   })
   .catch((error) => {
     console.error(error);
